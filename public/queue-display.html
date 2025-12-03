@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio Photo Queue Display</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        /* Modern, high-contrast, large-format CSS for Smartboard */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #ffffff;
+            margin: 0;
+            padding: 40px;
+            text-align: center;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .container {
+            width: 95%;
+            max-width: 1400px;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            background-color: #1e293b;
+        }
+
+        h1 {
+            font-size: 4em;
+            margin-bottom: 30px;
+            letter-spacing: 3px;
+            color: #38bdf8;
+            text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+        }
+
+        /* Now Serving */
+        #now-serving {
+            background-color: #0c4a6e;
+            padding: 40px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            border: 6px solid #fbbf24;
+            box-shadow: 0 0 30px rgba(251, 191, 36, 0.6);
+            animation: fadeIn 1s ease-out;
+        }
+
+        .label {
+            font-size: 1.8em;
+            color: #94a3b8;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        #current-name {
+            font-size: 6em;
+            font-weight: 900;
+            line-height: 1.1;
+        }
+
+        #current-id {
+            font-size: 2.5em;
+            color: #fbbf24;
+            margin-top: 5px;
+        }
+
+        #assignment {
+            font-size: 2em;
+            margin-top: 20px;
+            color: #a7f3d0;
+            font-weight: 600;
+        }
+
+        /* Up Next */
+        h2 {
+            font-size: 3em;
+            text-align: left;
+            margin-bottom: 15px;
+            color: #cbd5e1;
+            border-bottom: 2px solid #334155;
+            padding-bottom: 10px;
+        }
+
+        #up-next-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .queue-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #334155;
+            padding: 20px 30px;
+            margin-bottom: 12px;
+            border-radius: 10px;
+        }
+        
+        .queue-item:nth-child(even) {
+            background-color: #475569;
+        }
+
+        .student-details {
+            font-size: 2.2em;
+            font-weight: 700;
+            color: #e2e8f0;
+        }
+
+        .item-assignment-info {
+            font-size: 1.6em;
+            color: #a7f3d0;
+            font-weight: 500;
+        }
+        
+        .waiting-status {
+            color: #fca5a5;
+            font-style: italic;
+        }
+
+        /* Loading */
+        #loading {
+            font-size: 2em;
+            color: #94a3b8;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>STUDIO PHOTO QUEUE</h1>
+        <div id="loading">Connecting to real-time queue...</div>
+
+        <!-- NOW SERVING SECTION (Top Priority) -->
+        <div id="now-serving" style="display: none;">
+            <div class="label">NOW SERVING</div>
+            <div id="current-name"></div>
+            <div id="current-id"></div>
+            <div id="assignment"></div>
+        </div>
+        
+        <!-- UP NEXT SECTION (List View) -->
+        <div id="up-next" style="display: none;">
+            <h2>UP NEXT</h2>
+            <ul id="up-next-list"></ul>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        const nowServingDiv = document.getElementById('now-serving');
+        const upNextDiv = document.getElementById('up-next');
+        const loadingDiv = document.getElementById('loading');
+        
+        socket.on('connect', () => {
+            console.log('Connected to server.');
+            loadingDiv.style.display = 'none';
+        });
+
+        socket.on('queue_update', (data) => {
+            renderQueue(data);
+        });
+
+        function renderQueue(queueData) {
+            const assignedStudent = queueData.find(s => s.status === 'assigned');
+            const waitingStudents = queueData.filter(s => s.status === 'waiting');
+
+            // --- Render NOW SERVING ---
+            if (assignedStudent) {
+                nowServingDiv.style.display = 'block';
+                document.getElementById('current-name').textContent = assignedStudent.name;
+                document.getElementById('current-id').textContent = 'STUDENT ID: ' + assignedStudent.student_id;
+                document.getElementById('assignment').textContent = `Assigned to: ${assignedStudent.assigned_to} at ${assignedStudent.station_location}`;
+            } else {
+                nowServingDiv.style.display = 'block';
+                document.getElementById('current-name').textContent = 'READY FOR NEXT STUDENT';
+                document.getElementById('current-id').textContent = '';
+                document.getElementById('assignment').textContent = 'All stations are clear and waiting.';
+            }
+
+            // --- Render UP NEXT ---
+            const list = document.getElementById('up-next-list');
+            list.innerHTML = '';
+            upNextDiv.style.display = 'block';
+
+            if (waitingStudents.length === 0) {
+                const item = document.createElement('li');
+                item.className = 'queue-item';
+                item.style.justifyContent = 'center';
+                item.innerHTML = `<span class="student-details" style="font-weight: normal; color: #94a3b8;">Queue is empty. Awaiting new sign-ups.</span>`;
+                list.appendChild(item);
+                return;
+            }
+
+            waitingStudents.slice(0, 10).forEach((student, index) => { // Show next 10 waiting
+                const listItem = document.createElement('li');
+                listItem.className = 'queue-item';
+                
+                const assignmentInfo = student.assigned_to 
+                    ? `<span class="item-assignment-info">Assigned to: ${student.assigned_to} at ${student.station_location}</span>`
+                    : `<span class="item-assignment-info waiting-status">Waiting for Assignment</span>`;
+
+                listItem.innerHTML = `
+                    <span class="student-details">${index + 1}. ${student.name} (${student.student_id})</span>
+                    ${assignmentInfo}
+                `;
+                list.appendChild(listItem);
+            });
+        }
+    </script>
+</body>
+</html>

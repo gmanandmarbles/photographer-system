@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Student Media Browser</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+    /* Google Slides-ish aesthetic */
+    body {
+        margin: 0;
+        padding: 20px;
+        background: #fafafa;
+        font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        color: #202124;
+    }
+
+    h1 {
+        font-weight: 500;
+        letter-spacing: -0.5px;
+        margin-bottom: 10px;
+    }
+
+    p.sub {
+        margin-top: 0;
+        margin-bottom: 30px;
+        color: #5f6368;
+    }
+
+    .student-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 24px;
+    }
+
+    .student-card {
+        background: white;
+        border-radius: 12px;
+        padding: 15px;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+        cursor: pointer;
+        transition: all 0.18s ease;
+    }
+
+    .student-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+    }
+
+    .student-photo {
+        width: 100%;
+        height: 190px;
+        object-fit: cover;
+        border-radius: 8px;
+        background: #e0e0e0;
+    }
+
+    .student-info div {
+        margin-top: 7px;
+        font-size: 0.88em;
+        color: #555;
+    }
+
+    /* Modal */
+    .modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(32,33,36,0.7);
+        justify-content: center;
+        align-items: center;
+        padding: 20px;
+        z-index: 9999;
+        animation: fadeIn 0.22s ease;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; } to { opacity: 1; }
+    }
+
+    .modal-content {
+        background: white;
+        width: 92%;
+        max-width: 980px;
+        max-height: 90vh;
+        overflow-y: auto;
+        border-radius: 16px;
+        padding: 28px;
+        position: relative;
+        animation: pop 0.22s ease;
+    }
+    @keyframes pop {
+        from { transform: scale(0.96); opacity: 0; }
+        to   { transform: scale(1); opacity: 1; }
+    }
+
+    .close-btn {
+        position: absolute;
+        top: 14px;
+        right: 18px;
+        font-size: 26px;
+        cursor: pointer;
+        color: #5f6368;
+    }
+
+    .close-btn:hover { color: #202124; }
+
+    .media-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 18px;
+        margin-top: 15px;
+    }
+
+    .media-item {
+        position: relative;
+    }
+
+    .media-item img,
+    .media-item video {
+        width: 100%;
+        border-radius: 10px;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    }
+
+    .delete-btn {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        background: rgba(0,0,0,0.65);
+        color: white;
+        border: none;
+        border-radius: 50%;
+        width: 28px;
+        height: 28px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        cursor: pointer;
+        font-size: 16px;
+    }
+    .delete-btn:hover {
+        background: rgba(255, 0, 0, 0.8);
+    }
+
+    .upload-section {
+        margin-top: 25px;
+        padding: 18px;
+        background: #f1f3f4;
+        border-radius: 10px;
+    }
+
+    button {
+        padding: 10px 16px;
+        background: #1a73e8;
+        color: white;
+        border: none;
+        font-size: 14px;
+        border-radius: 8px;
+        cursor: pointer;
+        margin-top: 10px;
+    }
+    button:hover {
+        background: #1662c4;
+    }
+
+</style>
+</head>
+<body>
+
+<h1>📸 Student Verification Browser</h1>
+<p class="sub">Browse students, view their images, upload media, and delete files.</p>
+
+<div id="studentGrid" class="student-grid"></div>
+
+<!-- Modal -->
+<div id="studentModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" id="closeModal">&times;</span>
+
+        <h2 id="modalName"></h2>
+
+        <img id="modalPhoto" style="width:220px; border-radius:10px; margin-bottom:20px;" />
+
+        <div id="modalInfo"></div>
+
+        <h3 style="margin-top:30px;">Attached Media</h3>
+        <div id="mediaGrid" class="media-grid"></div>
+
+        <div class="upload-section">
+            <h3>Upload New Photos / Videos</h3>
+            <input type="file" id="mediaInput" multiple>
+            <button id="uploadBtn">Upload</button>
+            <div id="uploadStatus" style="margin-top:10px; color:#5f6368;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadStudents() {
+    const res = await fetch('/api/students/browse');
+    const students = await res.json();
+    const grid = document.getElementById('studentGrid');
+    grid.innerHTML = '';
+
+    students.forEach(student => {
+        const card = document.createElement('div');
+        card.className = 'student-card';
+        card.onclick = () => openModal(student);
+
+        card.innerHTML = `
+            <img class="student-photo" src="${student.photo_path || ''}" alt="">
+            <div class="student-info">
+                <div><strong>${student.name}</strong></div>
+                <div>ID: ${student.student_id}</div>
+                <div>Homeroom: ${student.homeroom}</div>
+                <div>Status: ${student.status}</div>
+            </div>
+        `;
+
+        grid.appendChild(card);
+    });
+}
+
+let activeStudent = null;
+
+function openModal(student) {
+    activeStudent = student;
+
+    document.getElementById('modalName').textContent = `${student.name} (${student.student_id})`;
+    document.getElementById('modalPhoto').src = student.photo_path || '';
+
+    document.getElementById('modalInfo').innerHTML = `
+        <p><strong>Email:</strong> ${student.email}</p>
+        <p><strong>Homeroom:</strong> ${student.homeroom}</p>
+        <p><strong>Team:</strong> ${student.team || 'N/A'}</p>
+        <p><strong>SD Card:</strong> ${student.sd_card_id || 'N/A'}</p>
+        <p><strong>Replacement Needed:</strong> ${student.replacement_needed ? 'Yes' : 'No'}</p>
+        <p><strong>Assigned To:</strong> ${student.assigned_to || 'N/A'}</p>
+        <p><strong>Location:</strong> ${student.station_location || 'N/A'}</p>
+        <p><strong>Timestamp:</strong> ${student.timestamp}</p>
+    `;
+
+    renderMediaGrid(student.media);
+
+    document.getElementById('studentModal').style.display = 'flex';
+}
+
+function renderMediaGrid(media) {
+    const grid = document.getElementById('mediaGrid');
+    grid.innerHTML = '';
+
+    if (!media || media.length === 0) {
+        grid.innerHTML = '<p>No additional media.</p>';
+        return;
+    }
+
+    media.forEach(file => {
+        const container = document.createElement('div');
+        container.className = 'media-item';
+
+        let element;
+        if (file.file_type.startsWith('video')) {
+            element = document.createElement('video');
+            element.src = file.file_path;
+            element.controls = true;
+        } else {
+            element = document.createElement('img');
+            element.src = file.file_path;
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'delete-btn';
+        delBtn.innerHTML = '🗑';
+        delBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            deleteMedia(file.id);
+        };
+
+        container.appendChild(element);
+        container.appendChild(delBtn);
+        grid.appendChild(container);
+    });
+}
+
+async function deleteMedia(mediaId) {
+    if (!confirm("Delete this file permanently?")) return;
+
+    await fetch(`/api/students/delete-media/${mediaId}`, { method: 'DELETE' });
+
+    await loadStudents();
+await refreshActiveStudent();
+openModal(activeStudent);
+}
+
+document.getElementById('closeModal').onclick = () => {
+    document.getElementById('studentModal').style.display = 'none';
+    activeStudent = null;
+};
+
+document.getElementById('uploadBtn').onclick = async () => {
+    if (!activeStudent) return;
+
+    const input = document.getElementById('mediaInput');
+    const status = document.getElementById('uploadStatus');
+
+    if (!input.files.length) {
+        status.textContent = "Select files first.";
+        return;
+    }
+
+    const form = new FormData();
+    form.append('student_id', activeStudent.id);
+    for (let f of input.files) form.append('media_files', f);
+
+    status.textContent = "Uploading...";
+
+    const res = await fetch('/api/students/upload-media', { method: 'POST', body: form });
+    const json = await res.json();
+
+    if (res.ok) {
+        status.textContent = "Uploaded!";
+        await loadStudents();
+await refreshActiveStudent();
+openModal(activeStudent);
+    } else {
+        status.textContent = "Failed: " + json.message;
+    }
+};
+async function refreshActiveStudent() {
+    if (!activeStudent) return;
+
+    const res = await fetch(`/api/students/${activeStudent.id}`);
+    const updated = await res.json();
+
+    activeStudent = updated;
+}
+
+
+loadStudents();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photographer Studio Interface</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        /* Professional, focused design for the workflow */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f8fafc;
+            color: #1e293b;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Sidebar for Queue */
+        .sidebar {
+            width: 350px; /* Increased width for homeroom visibility */
+            padding: 20px;
+            background: #ffffff;
+            border-right: 1px solid #e2e8f0;
+            box-shadow: 2px 0 5px rgba(0, 0, 0, 0.05);
+            flex-shrink: 0;
+            overflow-y: auto; /* Allow scrolling for long lists */
+        }
+        .sidebar h2 { color: #0f172a; margin-top: 0; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; }
+        .queue-list { list-style: none; padding: 0; }
+        .queue-list li {
+            background: #f1f5f9;
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            border-left: 5px solid #38bdf8;
+            cursor: pointer;
+            transition: background 0.2s, box-shadow 0.2s;
+        }
+        .queue-list li:hover { background: #e0f2f1; }
+        
+        .queue-list li.waiting:hover {
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5); /* Highlight clickable items */
+        }
+        
+        .queue-list li.selected {
+            border-left: 5px solid #10b981;
+            background: #ecfdf5;
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.6);
+        }
+        
+        .queue-list li .name { font-weight: 700; display: block; }
+        .queue-list li .id { font-size: 0.9em; color: #64748b; }
+        .queue-list .assigned { border-left-color: #fbbf24; background: #fffbeb; cursor: default; }
+        .queue-list .waiting { border-left-color: #38bdf8; }
+        .queue-list .homeroom-info { 
+            font-size: 0.85em; 
+            color: #0ea5e9; 
+            font-weight: 500; 
+            margin-top: 4px;
+        }
+
+        /* Main Content Area */
+        .main-content {
+            flex-grow: 1;
+            padding: 20px 40px;
+        }
+        
+        /* General Forms and Inputs */
+        input[type="text"], select {
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: 5px;
+            margin-bottom: 15px;
+        }
+        label { display: block; font-weight: 600; margin-bottom: 5px; }
+        .btn {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 700;
+            transition: background-color 0.2s;
+        }
+
+        /* Claim Button */
+        #claimBtn {
+            background-color: #38bdf8;
+            color: white;
+            width: 100%;
+            font-size: 1.2em;
+            margin-bottom: 20px;
+        }
+        #claimBtn:hover { background-color: #0ea5e9; }
+        #claimBtn:disabled { background-color: #94a3b8; cursor: not-allowed; }
+
+        /* Session Form */
+        #session-form {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+            margin-top: 20px;
+        }
+
+        /* Webcam Area */
+        #webcam-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        #video-feed, #canvas-preview {
+            width: 100%;
+            max-width: 400px;
+            border: 2px solid #cbd5e1;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            background: #0f172a;
+        }
+        #captureBtn {
+            background-color: #f59e0b;
+            color: white;
+            padding: 12px 20px;
+            font-size: 1.1em;
+        }
+        #captureBtn:hover { background-color: #d97706; }
+        
+        /* Login Form */
+        #login-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 300px;
+            padding: 30px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+        .login-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Photographer Login Overlay -->
+    <div class="login-overlay" id="login-overlay">
+        <form id="login-form">
+            <h2>Photographer Login</h2>
+            <label for="photographer-name">Your Name</label>
+            <input type="text" id="photographer-name" placeholder="e.g., Sarah" required>
+            
+            <label for="station-location">Station Location (Human Readable)</label>
+            <select id="station-location" required>
+                <option value="">Select Station</option>
+                <option value="Station 1">Station 1</option>
+                <option value="Station 2">Station 2</option>
+                <option value="Station 3">Station 3</option>
+            </select>
+            <button type="submit" class="btn" style="background-color: #10b981; color: white;">Start Session</button>
+        </form>
+    </div>
+
+    <!-- Sidebar: Queue List -->
+    <div class="sidebar">
+        <h2>Queue</h2>
+        <p style="font-size: 0.9em; color: #64748b;">
+            Logged in as: <span id="photographer-info"></span>
+        </p>
+        <div id="queue-status">Connecting...</div>
+        <ul class="queue-list" id="queue-list">
+            <!-- Queue items populate here -->
+        </ul>
+    </div>
+
+    <!-- Main Content: Claiming and Session Details -->
+    <div class="main-content">
+        <h1>Current Session</h1>
+
+        <!-- Claim Student Area -->
+        <div id="claim-area">
+            <h2 id="next-student-name">Please log in to start.</h2>
+            <button id="claimBtn" disabled>Claim Next Student</button>
+        </div>
+
+        <!-- Session Detail Form -->
+        <form id="session-form" style="display: none;">
+            <h2>Session Details for <span id="session-student-name"></span></h2>
+            
+            <div class="grid-2-col" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <div>
+                    <label for="sd_card_id">SD Card ID</label>
+                    <input type="text" id="sd_card_id" required>
+                </div>
+                <div>
+                    <label for="team">Team/Group Name</label>
+                    <input type="text" id="team" required>
+                </div>
+            </div>
+
+            <div style="display: flex; align-items: center; margin-bottom: 20px; gap: 10px;">
+                <input type="checkbox" id="replacement_needed" style="width: auto; margin: 0;">
+                <label for="replacement_needed" style="margin-bottom: 0;">Student needs a replacement ID card?</label>
+            </div>
+
+            <h3>Identity Photo Capture (Webcam)</h3>
+            <div id="webcam-area">
+                <video id="video-feed" autoplay style="display: none;"></video>
+                <canvas id="canvas-preview" style="display: none;"></canvas>
+                <button type="button" class="btn" id="captureBtn">Activate Webcam</button>
+                <div id="photo-status" style="margin-top: 10px; color: #ef4444;">No photo captured yet.</div>
+            </div>
+
+            <button type="submit" class="btn" style="background-color: #10b981; color: white;">
+                Complete Session & Save Data
+            </button>
+            <div id="messageBox" style="margin-top: 15px;"></div>
+        </form>
+
+    </div>
+
+    <script>
+        const socket = io();
+        let photographerName = '';
+        let stationLocation = '';
+        let currentStudent = null; // Stores the student object currently being photographed
+        let allQueueData = []; // Full copy of the queue data from server
+        let selectedStudentId = null; // The ID of the student manually selected by the photographer
+
+        const elements = {
+            loginOverlay: document.getElementById('login-overlay'),
+            loginForm: document.getElementById('login-form'),
+            photographerInfo: document.getElementById('photographer-info'),
+            claimArea: document.getElementById('claim-area'),
+            claimBtn: document.getElementById('claimBtn'),
+            sessionForm: document.getElementById('session-form'),
+            sessionStudentName: document.getElementById('session-student-name'),
+            videoFeed: document.getElementById('video-feed'),
+            canvasPreview: document.getElementById('canvas-preview'),
+            captureBtn: document.getElementById('captureBtn'),
+            photoStatus: document.getElementById('photo-status'),
+            messageBox: document.getElementById('messageBox'),
+            queueList: document.getElementById('queue-list'),
+            queueStatus: document.getElementById('queue-status'),
+            nextStudentName: document.getElementById('next-student-name'),
+        };
+
+        // --- 1. Login Logic ---
+        elements.loginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            photographerName = document.getElementById('photographer-name').value;
+            stationLocation = document.getElementById('station-location').value;
+            
+            if (photographerName && stationLocation) {
+                elements.loginOverlay.style.display = 'none';
+                elements.photographerInfo.textContent = `${photographerName} at ${stationLocation}`;
+                elements.queueStatus.textContent = 'Queue is loading...';
+                // Trigger an initial request/update just in case
+                socket.emit('request_queue_state');
+            } else {
+                showMessage('Please enter your name and select a station.', 'error');
+            }
+        });
+
+        // --- 2. Real-time Queue Update ---
+        socket.on('queue_update', (data) => {
+            allQueueData = data; // Store the full data set
+            elements.queueStatus.textContent = 'Queue is live.';
+            renderQueueList(data);
+            updateClaimArea(data);
+        });
+
+        function renderQueueList(queueData) {
+            elements.queueList.innerHTML = '';
+            
+            const assignedByMe = queueData.find(s => s.status === 'assigned' && s.assigned_to === photographerName);
+            
+            if (assignedByMe) {
+                currentStudent = assignedByMe;
+                appendQueueItem(assignedByMe, true);
+            } else {
+                currentStudent = null;
+            }
+
+            // Filter out the currently assigned student if it's not the photographer's
+            const others = queueData.filter(s => !(s.status === 'assigned' && s.assigned_to === photographerName));
+
+            // Only show 'waiting' and 'assigned to others' in the main list
+            others.forEach(student => {
+                 if (student.status === 'waiting' || (student.status === 'assigned' && student.assigned_to !== photographerName)) {
+                    appendQueueItem(student, false);
+                 }
+            });
+        }
+
+        function appendQueueItem(student, isCurrent) {
+            const li = document.createElement('li');
+            li.setAttribute('data-id', student.id);
+            li.className = isCurrent ? 'assigned' : student.status;
+            
+            if (student.status === 'waiting') {
+                li.classList.add('waiting');
+                li.addEventListener('click', () => selectStudent(student.id));
+            }
+
+            // Add 'selected' class if this item matches the manually selected ID
+            if (student.id === selectedStudentId && student.status === 'waiting') {
+                li.classList.add('selected');
+            }
+
+            li.innerHTML = `
+                <span class="name">${student.name}</span>
+                <span class="id">ID: ${student.student_id}</span>
+                <span class="homeroom-info">Homeroom: ${student.homeroom || 'N/A'}</span>
+                <span class="id">${student.status === 'assigned' ? 'Assigned to: ' + student.assigned_to : 'Waiting'}</span>
+            `;
+            elements.queueList.appendChild(li);
+        }
+
+        function selectStudent(studentId) {
+            // Find the student object for the selected ID
+            const studentToSelect = allQueueData.find(s => s.id === studentId);
+
+            if (studentToSelect && studentToSelect.status === 'waiting') {
+                selectedStudentId = studentId;
+                
+                // Clear selection visual state first
+                elements.queueList.querySelectorAll('li').forEach(li => li.classList.remove('selected'));
+                
+                // Add 'selected' class to the current item
+                document.querySelector(`[data-id="${studentId}"]`).classList.add('selected');
+
+                // Update the claim button to target this specific student
+                elements.nextStudentName.textContent = `SELECTED: ${studentToSelect.name} (Homeroom: ${studentToSelect.homeroom || 'N/A'})`;
+                elements.claimBtn.textContent = `CLAIM ${studentToSelect.name}`;
+                elements.claimBtn.disabled = false;
+                elements.claimBtn.onclick = () => claimStudent(studentToSelect.id);
+            }
+        }
+        
+        function updateClaimArea(queueData) {
+            const nextWaiting = queueData.find(s => s.status === 'waiting');
+            const alreadyAssigned = queueData.find(s => s.status === 'assigned' && s.assigned_to === photographerName);
+
+            // 1. If a photographer has already claimed someone, they must complete the session first
+            if (alreadyAssigned) {
+                elements.nextStudentName.textContent = `Active Session: ${alreadyAssigned.name}`;
+                elements.claimBtn.style.display = 'none';
+                elements.sessionForm.style.display = 'block';
+                elements.sessionStudentName.textContent = alreadyAssigned.name;
+                return;
+            }
+            
+            // 2. No current session, reset manual selection and show default claim target
+            elements.sessionForm.style.display = 'none';
+            elements.claimBtn.style.display = 'block';
+
+            // Check if the previously selected student is still available (waiting)
+            const previouslySelected = allQueueData.find(s => s.id === selectedStudentId && s.status === 'waiting');
+
+            if (previouslySelected) {
+                // If the manually selected student is still waiting, keep the selection state
+                selectStudent(previouslySelected.id);
+            } else if (nextWaiting) {
+                // If no manual selection, or the manual selection is gone, default to FIFO
+                elements.nextStudentName.textContent = `Next in Queue (FIFO): ${nextWaiting.name} (Homeroom: ${nextWaiting.homeroom || 'N/A'})`;
+                elements.claimBtn.textContent = `CLAIM ${nextWaiting.name}`;
+                elements.claimBtn.disabled = false;
+                elements.claimBtn.onclick = () => claimStudent(nextWaiting.id);
+                selectedStudentId = null; // Clear manual selection state
+                elements.queueList.querySelectorAll('li').forEach(li => li.classList.remove('selected'));
+            } else {
+                // Queue is empty
+                elements.nextStudentName.textContent = `Queue is currently empty.`;
+                elements.claimBtn.textContent = `No Students to Claim`;
+                elements.claimBtn.disabled = true;
+                selectedStudentId = null; 
+            }
+        }
+
+        async function claimStudent(studentId) {
+            if (!photographerName || !stationLocation) {
+                 showMessage('Error: Please log in first.', 'error');
+                 return;
+            }
+            try {
+                const response = await fetch('/api/photographer/claim', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: studentId,
+                        photographer: photographerName,
+                        station: stationLocation
+                    })
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    showMessage('Student claimed! Please proceed with session.', 'success');
+                    resetWebcamState();
+                    selectedStudentId = null; // Clear selection after successful claim
+                } else {
+                    showMessage(`Claim Error: ${result.message}`, 'error');
+                }
+            } catch (error) {
+                showMessage('Network error during claim.', 'error');
+            }
+        }
+
+        // --- 3. Webcam Logic ---
+        let capturedImageBlob = null; // Stores the image data to be submitted
+
+        function resetWebcamState() {
+            capturedImageBlob = null;
+            elements.captureBtn.textContent = 'Activate Webcam';
+            elements.captureBtn.style.backgroundColor = '#f59e0b';
+            elements.photoStatus.textContent = 'No photo captured yet.';
+            elements.photoStatus.style.color = '#ef4444';
+            elements.videoFeed.style.display = 'none';
+            elements.canvasPreview.style.display = 'none';
+
+            // Stop the video track if running
+            if (elements.videoFeed.srcObject) {
+                elements.videoFeed.srcObject.getTracks().forEach(track => track.stop());
+                elements.videoFeed.srcObject = null;
+            }
+        }
+
+        elements.captureBtn.addEventListener('click', () => {
+            if (elements.videoFeed.style.display === 'none' || elements.videoFeed.srcObject === null) {
+                // Activate
+                navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+                    .then(stream => {
+                        elements.videoFeed.srcObject = stream;
+                        elements.videoFeed.style.display = 'block';
+                        elements.canvasPreview.style.display = 'none';
+                        elements.captureBtn.textContent = 'CAPTURE ID PHOTO';
+                        elements.captureBtn.onclick = capturePhoto;
+                        elements.photoStatus.textContent = 'Webcam active. Ready to capture.';
+                        elements.photoStatus.style.color = '#22c55e';
+                    })
+                    .catch(err => {
+                        console.error("Error accessing webcam: ", err);
+                        showMessage('Cannot access webcam. Ensure permissions are granted.', 'error');
+                    });
+            }
+        });
+
+        function capturePhoto() {
+            if (!elements.videoFeed.srcObject) return;
+
+            const context = elements.canvasPreview.getContext('2d');
+            elements.canvasPreview.width = elements.videoFeed.videoWidth;
+            elements.canvasPreview.height = elements.videoFeed.videoHeight;
+            context.drawImage(elements.videoFeed, 0, 0, elements.canvasPreview.width, elements.canvasPreview.height);
+
+            // Convert canvas to Blob (PNG format)
+            elements.canvasPreview.toBlob(blob => {
+                capturedImageBlob = blob;
+                // Stop the video track to free resources
+                elements.videoFeed.srcObject.getTracks().forEach(track => track.stop());
+                elements.videoFeed.srcObject = null;
+
+                // Display the captured image
+                elements.videoFeed.style.display = 'none';
+                elements.canvasPreview.style.display = 'block';
+                
+                elements.captureBtn.textContent = 'Photo Captured (Click to Retake)';
+                elements.photoStatus.textContent = 'Photo captured successfully!';
+                elements.photoStatus.style.color = '#38bdf8';
+                elements.captureBtn.onclick = () => {
+                    // Reset to activate on retake click
+                    resetWebcamState();
+                    elements.captureBtn.click(); // Immediately try to reactivate
+                };
+            }, 'image/png');
+        }
+
+        // --- 4. Session Completion ---
+        elements.sessionForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentStudent) {
+                showMessage('No student assigned to this session.', 'error');
+                return;
+            }
+            if (!capturedImageBlob) {
+                showMessage('Please capture the student ID photo first.', 'error');
+                return;
+            }
+            
+            const submitBtn = e.submitter;
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
+
+            const formData = new FormData();
+            formData.append('id', currentStudent.id);
+            formData.append('student_name', currentStudent.name);
+            formData.append('sd_card_id', document.getElementById('sd_card_id').value);
+            formData.append('team', document.getElementById('team').value);
+            formData.append('replacement_needed', document.getElementById('replacement_needed').checked);
+            formData.append('webcam_photo', capturedImageBlob, 'id_photo.png');
+
+
+            try {
+                const response = await fetch('/api/photographer/upload-and-complete', {
+                    method: 'POST',
+                    body: formData // No Content-Type header needed for FormData
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage('Session successfully completed and data saved!', 'success');
+                    elements.sessionForm.reset();
+                    resetWebcamState();
+                    // Queue update is broadcasted by server, which will automatically reset the view
+                } else {
+                    showMessage(`Completion Error: ${result.message}`, 'error');
+                }
+            } catch (error) {
+                console.error('Network Error:', error);
+                showMessage('Network error during completion.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Complete Session & Save Data';
+            }
+        });
+
+        // Simple Message Helper for interface feedback
+        function showMessage(text, type) {
+            elements.messageBox.innerHTML = `<div class="message-box ${type}">${text}</div>`;
+            const box = elements.messageBox.querySelector('.message-box');
+            box.style.padding = '10px';
+            box.style.borderRadius = '5px';
+            box.style.fontSize = '0.9em';
+            box.style.textAlign = 'center';
+            box.style.marginTop = '10px';
+            box.style.backgroundColor = type === 'success' ? '#dcfce7' : '#fee2e2';
+            box.style.color = type === 'success' ? '#15803d' : '#b91c1c';
+            // Clear message after 6 seconds
+            setTimeout(() => elements.messageBox.innerHTML = '', 6000); 
+        }
+
+        // Run initial login display
+        document.addEventListener('DOMContentLoaded', () => {
+            elements.loginOverlay.style.display = 'flex';
+        });
+
+    </script>
+</body>
+</html>

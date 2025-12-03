@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kiosk Sign-In</title>
+    <style>
+        /* Responsive and clean design for Kiosk/iPad */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f1f5f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .form-container {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 500px;
+        }
+        h1 {
+            color: #0f172a;
+            font-size: 2.5em;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #334155;
+            font-size: 1.1em;
+        }
+        input[type="text"], input[type="email"] {
+            width: 100%;
+            padding: 15px;
+            margin-bottom: 25px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 1.2em;
+            transition: border-color 0.3s;
+        }
+        input[type="text"]:focus, input[type="email"]:focus {
+            border-color: #38bdf8;
+            outline: none;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            background-color: #38bdf8;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.5em;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        button:hover {
+            background-color: #0ea5e9;
+        }
+        button:active {
+            transform: scale(0.98);
+        }
+        .message-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 1.2em;
+            text-align: center;
+            display: none;
+        }
+        .success { background-color: #dcfce7; color: #15803d; }
+        .error { background-color: #fee2e2; color: #b91c1c; }
+    </style>
+</head>
+<body>
+
+    <div class="form-container">
+        <h1>Photo Queue Sign-In</h1>
+        <form id="kioskForm">
+            <label for="name">Full Name</label>
+            <input type="text" id="name" required>
+
+            <label for="email">Email Address</label>
+            <input type="email" id="email" required>
+
+            <label for="student_id">Student ID Number</label>
+            <input type="text" id="student_id" required>
+            
+            <label for="homeroom">Homeroom Class</label>
+            <input type="text" id="homeroom" required>
+
+            <button type="submit" id="submitBtn">Join the Queue</button>
+        </form>
+        <div id="messageBox" class="message-box"></div>
+    </div>
+
+    <script>
+        const form = document.getElementById('kioskForm');
+        const messageBox = document.getElementById('messageBox');
+        const submitBtn = document.getElementById('submitBtn');
+
+        function showMessage(text, type) {
+            messageBox.textContent = text;
+            messageBox.className = `message-box ${type}`;
+            messageBox.style.display = 'block';
+            setTimeout(() => {
+                messageBox.style.display = 'none';
+            }, 5000);
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Adding to Queue...';
+
+            const data = {
+                name: document.getElementById('name').value,
+                email: document.getElementById('email').value,
+                student_id: document.getElementById('student_id').value,
+                homeroom: document.getElementById('homeroom').value,
+            };
+
+            try {
+                const response = await fetch('/api/queue/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage('Success! You are in the queue.', 'success');
+                    form.reset();
+                } else {
+                    showMessage(`Error: ${result.message || 'Failed to join queue.'}`, 'error');
+                }
+            } catch (error) {
+                console.error('Network Error:', error);
+                showMessage('Network error. Check connection.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Join the Queue';
+            }
+        });
+    </script>
+</body>
+</html>
